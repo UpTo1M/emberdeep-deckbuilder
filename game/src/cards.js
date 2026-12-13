@@ -1,9 +1,17 @@
-// The card pool: sixteen cards the mountain offers, plus the three the climber
+// The card pool: nineteen cards the mountain offers, plus the three the climber
 // starts with. A card definition is plain data; run.js reads the effect fields
 // (dmg, hits, block, draw, energy, heal, vuln, weak, str, ward, all, exhaust)
 // and applies them. `up` holds the upgraded numbers a campfire can forge in.
 
 export const TYPE = { ATTACK: 'attack', SKILL: 'skill', POWER: 'power' };
+
+/** Rarity dressing: frame colour, gem pips and the word printed on the card. */
+export const RARITY = {
+  starter: { label: 'Starter', colour: '#8fa3c8', pips: 0 },
+  common: { label: 'Common', colour: '#aebfe0', pips: 1 },
+  uncommon: { label: 'Uncommon', colour: '#2ee6c8', pips: 2 },
+  rare: { label: 'Rare', colour: '#f2c94c', pips: 3 },
+};
 
 export const CARDS = {
   // --- The starting deck -------------------------------------------------
@@ -49,6 +57,11 @@ export const CARDS = {
     name: 'Thin Air', type: TYPE.SKILL, cost: 0, rarity: 'common', icon: 'wind',
     text: 'Draw 2 cards.', draw: 2, up: { draw: 3, text: 'Draw 3 cards.' },
   },
+  rockfall: {
+    name: 'Rockfall', type: TYPE.ATTACK, cost: 1, rarity: 'common', icon: 'peaks',
+    text: 'Deal 3 damage 3 times.', dmg: 3, hits: 3,
+    up: { dmg: 4, text: 'Deal 4 damage 3 times.' },
+  },
 
   // --- Uncommon rewards --------------------------------------------------
   avalanche: {
@@ -79,6 +92,11 @@ export const CARDS = {
     name: 'Crampons', type: TYPE.POWER, cost: 1, rarity: 'uncommon', icon: 'bolt',
     text: 'Gain 1 Strength.', str: 1, up: { str: 2, text: 'Gain 2 Strength.' },
   },
+  aurora: {
+    name: 'Aurora Veil', type: TYPE.POWER, cost: 1, rarity: 'uncommon', icon: 'aurora',
+    text: 'Gain 1 Strength. At the start of your turn, gain 2 Block.', str: 1, ward: 2,
+    up: { str: 2, ward: 3, text: 'Gain 2 Strength. At the start of your turn, gain 3 Block.' },
+  },
 
   // --- Rare rewards --------------------------------------------------------
   stormward: {
@@ -101,6 +119,11 @@ export const CARDS = {
     text: 'Deal 8 damage to ALL. Apply 1 Vulnerable to ALL.', dmg: 8, all: true, vuln: 1,
     up: { dmg: 11, vuln: 2, text: 'Deal 11 damage to ALL. Apply 2 Vulnerable to ALL.' },
   },
+  hottea: {
+    name: 'Hot Tea', type: TYPE.SKILL, cost: 1, rarity: 'rare', icon: 'cup',
+    text: 'Heal 5 HP. Draw 2 cards. Exhaust.', heal: 5, draw: 2, exhaust: true,
+    up: { heal: 8, text: 'Heal 8 HP. Draw 2 cards. Exhaust.' },
+  },
 };
 
 /** The ten cards every climb starts with. */
@@ -112,9 +135,9 @@ export const STARTER_DECK = [
 
 /** Reward pools by rarity (starter cards are never offered). */
 export const POOLS = {
-  common: ['ridge', 'twin', 'frostbite', 'icewall', 'breath', 'thinair'],
-  uncommon: ['avalanche', 'hailstorm', 'summitguard', 'surge', 'exposure', 'crampons'],
-  rare: ['stormward', 'finalpush', 'basecamp', 'whiteout'],
+  common: ['ridge', 'twin', 'frostbite', 'icewall', 'breath', 'thinair', 'rockfall'],
+  uncommon: ['avalanche', 'hailstorm', 'summitguard', 'surge', 'exposure', 'crampons', 'aurora'],
+  rare: ['stormward', 'finalpush', 'basecamp', 'whiteout', 'hottea'],
 };
 
 /** The definition a card instance plays by (upgraded numbers folded in). */

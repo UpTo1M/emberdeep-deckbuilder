@@ -17,9 +17,16 @@ cards after every battle, and face the Tempest Maw at the summit.
   the exact attack, block, or buff it will use — so guard when the sky
   threatens. Block fades at the start of your turn.
 - **Keys:** 1–8 play cards, Tab cycles target, E ends your turn.
-- **Deckbuilding:** 19 cards across attacks, skills, and powers — multi-hit
-  strikes, Vulnerable and Weak, energy surges, a Storm Ward that guards you
-  every turn. Win or fall, your score is tallied at the end.
+- **Deckbuilding:** 22 cards across attacks, skills, and powers — multi-hit
+  strikes and Rockfalls, Vulnerable and Weak, energy surges, an Aurora Veil
+  that strengthens and guards you, a Storm Ward, and a restorative Hot Tea.
+  Cards wear their rarity on their frame: steel for common, teal for
+  uncommon, glowing gold for rare, with a gold badge once upgraded.
+- **Reading the fight:** every spirit's intent bubble shows its next move and
+  exact damage in big type, a warning pill totals the incoming damage against
+  your Block, and hits land with slash arcs and popping damage numbers.
+- **The summit:** reach the top for a confetti dawn, a 1–3 star rating for
+  how healthy your climb was, and your final deck laid out in rarity chips.
 
 ## Run it
 
@@ -34,7 +41,7 @@ every sound is synthesized with WebAudio.
 ## Structure
 
 - `game/src/run.js` — the rules: map generation, battle engine, rewards, autopilot
-- `game/src/cards.js` — the 19-card pool and upgrade numbers
+- `game/src/cards.js` — the 22-card pool, rarity dressing, and upgrade numbers
 - `game/src/enemies.js` — storm spirits and their intent cycles
 - `game/src/render.js` — the dusk mountain, sprites, cards, and screens
 - `game/src/shots.js` — deterministic screenshot scenes played by the autopilot

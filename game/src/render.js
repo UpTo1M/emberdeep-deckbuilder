@@ -4,7 +4,7 @@
 // Geometry helpers are exported so input.js clicks exactly what is drawn.
 
 import { FIELD, FONT, PALETTE, PLAYER, TITLE_FONT } from './config.js';
-import { TYPE, cardDef } from './cards.js';
+import { RARITY, TYPE, cardDef } from './cards.js';
 import { currentIntent, intentDamage } from './enemies.js';
 import { NODE, SCREEN, incoming, livingTarget, nodeById, reachable, score } from './run.js';
 
@@ -222,11 +222,12 @@ function drawBackdrop(ctx, run, warm = false) {
 
 // --- sprites ----------------------------------------------------------------
 
-function drawClimber(ctx, x, y, time, hurt) {
+function drawClimber(ctx, x, y, time, hurt, swing = 0) {
   const bob = Math.sin(time * 2.2) * 2;
   ctx.save();
-  ctx.translate(x, y + bob);
+  ctx.translate(x + swing * 46, y + bob - swing * 4);
   if (hurt > 0.4) ctx.translate(-6 * hurt, 0);
+  if (swing > 0.05) ctx.rotate(swing * 0.08);
   // shadow
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
   ctx.beginPath(); ctx.ellipse(0, 4, 44, 9, 0, 0, Math.PI * 2); ctx.fill();
@@ -251,14 +252,23 @@ function drawClimber(ctx, x, y, time, hurt) {
   ctx.fillRect(-27, -62, 54, 8);
   ctx.fillStyle = '#f2c94c';
   ctx.fillRect(-5, -62, 10, 8);
-  // arm + ice axe
+  // arm + ice axe (the axe chops down mid-lunge)
+  const chop = swing * 26;
   ctx.strokeStyle = '#c9453e';
   ctx.lineWidth = 11; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(24, -100); ctx.lineTo(46, -72); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(24, -100); ctx.lineTo(46 + chop * 0.4, -72 + chop * 0.5); ctx.stroke();
   ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 5;
-  ctx.beginPath(); ctx.moveTo(46, -84); ctx.lineTo(52, -52); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(46 + chop * 0.4, -84 + chop * 0.5); ctx.lineTo(52 + chop * 0.6, -52 + chop); ctx.stroke();
   ctx.strokeStyle = '#dfe7f5'; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.moveTo(38, -86); ctx.quadraticCurveTo(50, -92, 60, -84); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(38 + chop * 0.4, -86 + chop * 0.5); ctx.quadraticCurveTo(50 + chop * 0.5, -92 + chop * 0.6, 60 + chop * 0.6, -84 + chop * 0.8); ctx.stroke();
+  if (swing > 0.25) {
+    // axe swoosh arc
+    ctx.strokeStyle = `rgba(234,242,255,${swing * 0.75})`;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(38, -78, 34, -0.9 + swing * 0.6, 0.7 + swing * 0.6);
+    ctx.stroke();
+  }
   // scarf, flowing in the wind
   ctx.fillStyle = '#f59e42';
   const wave = Math.sin(time * 5) * 5;
@@ -437,7 +447,7 @@ function drawEnemy(ctx, run, enemy, time) {
   else if (enemy.sprite === 'golem') drawGolem(ctx, x + lungeX, y, time);
   else drawMaw(ctx, x + lungeX, y, time);
   if (enemy.flash > 0.05) {
-    ctx.globalAlpha = enemy.flash * 0.3;
+    ctx.globalAlpha = enemy.flash * 0.16;
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.ellipse(x + lungeX, y - (enemy.boss ? 190 : 84), enemy.boss ? 110 : 46, enemy.boss ? 92 : 58, 0, 0, Math.PI * 2);
@@ -467,27 +477,78 @@ function drawEnemy(ctx, run, enemy, time) {
     rr(ctx, cx - 32, barY + 22, 64, 20, 10); ctx.fill();
     text(ctx, label, cx, barY + 33, 11, colour);
   });
-  // intent bubble
+  // slash impact: bright cuts across the body while the hit lands
+  if (enemy.slash > 0.04) {
+    const s = enemy.slash;
+    const cy = y - (enemy.boss ? 190 : 84);
+    const spread = enemy.boss ? 90 : 44;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, s * 1.4);
+    ctx.lineCap = 'round';
+    // three tapered cuts sweeping down-right, gold under white
+    for (let i = 0; i < 3; i += 1) {
+      const ox = -spread + i * 14;
+      const oy = -spread * 0.75 + i * 18;
+      const len = spread * (1.1 + s * 0.7);
+      ctx.strokeStyle = PALETTE.gold;
+      ctx.lineWidth = 8 - i * 1.6;
+      ctx.beginPath();
+      ctx.moveTo(x + ox, cy + oy);
+      ctx.lineTo(x + ox + len * 0.72, cy + oy + len * 0.72);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3.4 - i * 0.7;
+      ctx.beginPath();
+      ctx.moveTo(x + ox, cy + oy);
+      ctx.lineTo(x + ox + len * 0.72, cy + oy + len * 0.72);
+      ctx.stroke();
+    }
+    // impact sparks bursting from the cut centre
+    ctx.strokeStyle = '#ffe9a8';
+    ctx.lineWidth = 2.5;
+    for (let i = 0; i < 6; i += 1) {
+      const a = (i / 6) * Math.PI * 2 + 0.4;
+      const r1 = spread * 0.55;
+      const r2 = spread * (0.85 + (1 - s) * 0.5);
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      ctx.lineTo(x + Math.cos(a) * r2, cy + Math.sin(a) * r2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  // intent bubble: big, icon-led, damage number impossible to miss
   const intent = currentIntent(enemy);
-  const iy = y - (enemy.boss ? 330 : 196);
-  ctx.fillStyle = 'rgba(16,20,42,0.92)';
-  ctx.strokeStyle = intent.kind === 'attack' || intent.kind === 'charge' ? PALETTE.hp : PALETTE.panelEdge;
-  ctx.lineWidth = 2;
-  rr(ctx, x - 74, iy - 26, 148, 52, 12); ctx.fill(); ctx.stroke();
+  const hostile = intent.kind === 'attack' || intent.kind === 'charge';
+  const bw = enemy.boss ? 252 : 208;
+  const bh = enemy.boss ? 84 : 72;
+  const iy = y - (enemy.boss ? 356 : 218);
+  if (hostile) {
+    ctx.fillStyle = `rgba(229,83,75,${0.16 + Math.sin(run.time * 4) * 0.07})`;
+    rr(ctx, x - bw / 2 - 7, iy - bh / 2 - 7, bw + 14, bh + 14, 18); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(13,17,38,0.95)';
+  ctx.strokeStyle = hostile ? PALETTE.hp : intent.kind === 'defend' ? PALETTE.block : intent.kind === 'buff' ? PALETTE.gold : PALETTE.power;
+  ctx.lineWidth = hostile ? 3.5 : 2.5;
+  rr(ctx, x - bw / 2, iy - bh / 2, bw, bh, 14); ctx.fill(); ctx.stroke();
   ctx.beginPath();
-  ctx.moveTo(x - 8, iy + 26); ctx.lineTo(x + 8, iy + 26); ctx.lineTo(x, iy + 38);
-  ctx.closePath(); ctx.fillStyle = 'rgba(16,20,42,0.92)'; ctx.fill();
+  ctx.moveTo(x - 9, iy + bh / 2); ctx.lineTo(x + 9, iy + bh / 2); ctx.lineTo(x, iy + bh / 2 + 13);
+  ctx.closePath(); ctx.fillStyle = 'rgba(13,17,38,0.95)'; ctx.fill();
   const dmg = intentDamage(enemy);
-  let main = intent.label;
   let sub = '';
-  if (intent.kind === 'attack') sub = `${dmg} damage`;
-  else if (intent.kind === 'charge') sub = 'Heavy attack next!';
-  else if (intent.kind === 'defend') sub = `+${intent.block || 0} Block${intent.dmg ? `, ${dmg} dmg` : ''}${intent.str ? `, +${intent.str} Str` : ''}`;
+  if (intent.kind === 'attack') sub = `${dmg} DAMAGE`;
+  else if (intent.kind === 'charge') sub = 'HEAVY HIT NEXT!';
+  else if (intent.kind === 'defend') sub = `+${intent.block || 0} Block${intent.dmg ? ` · ${dmg} dmg` : ''}${intent.str ? ` · +${intent.str} Str` : ''}`;
   else if (intent.kind === 'buff') sub = `+${intent.str} Strength`;
   else if (intent.kind === 'debuff') sub = 'Weakens you';
-  text(ctx, main, x, iy - 9, 14, PALETTE.text);
-  text(ctx, sub, x, iy + 12, 13, intent.kind === 'attack' || intent.kind === 'charge' ? PALETTE.bad : PALETTE.muted);
-  if (intent.dmg) drawSwordIcon(ctx, x - 58, iy - 9, 0.8, PALETTE.hp);
+  const iconX = x - bw / 2 + 30;
+  if (intent.kind === 'attack' || intent.kind === 'charge') drawSwordIcon(ctx, iconX, iy - 8, 1.5, PALETTE.hp);
+  else if (intent.kind === 'defend') drawIcon(ctx, 'shield', iconX, iy - 8, 1.25, PALETTE.block);
+  else if (intent.kind === 'buff') drawIcon(ctx, 'bolt', iconX, iy - 8, 1.25, PALETTE.gold);
+  else drawIcon(ctx, 'snow', iconX, iy - 8, 1.2, PALETTE.power);
+  text(ctx, 'INTENT', x + 16, iy - bh / 2 + 13, 10, PALETTE.muted);
+  text(ctx, intent.label, x + 16, iy - 8, enemy.boss ? 20 : 17, PALETTE.text);
+  text(ctx, sub, x + 16, iy + 16, hostile ? 20 : 15, hostile ? PALETTE.bad : PALETTE.muted);
   // target ring
   if (livingTarget(run) === enemy && run.battle.enemies.filter((e) => e.hp > 0).length > 1) {
     ctx.strokeStyle = PALETTE.gold;
@@ -547,42 +608,88 @@ function drawIcon(ctx, icon, x, y, s, colour) {
   } else if (icon === 'tent') {
     ctx.beginPath(); ctx.moveTo(-15, 12); ctx.lineTo(0, -13); ctx.lineTo(15, 12); ctx.closePath(); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(-5, 12); ctx.lineTo(0, 0); ctx.lineTo(5, 12); ctx.stroke();
+  } else if (icon === 'aurora') {
+    ctx.beginPath(); ctx.moveTo(-15, 2); ctx.quadraticCurveTo(-6, -12, 2, -4); ctx.quadraticCurveTo(9, 3, 15, -6); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-13, 10); ctx.quadraticCurveTo(-4, 0, 4, 6); ctx.quadraticCurveTo(10, 10, 14, 5); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-6, 14); ctx.lineTo(-4, 8); ctx.moveTo(4, 14); ctx.lineTo(6, 8); ctx.stroke();
+  } else if (icon === 'cup') {
+    ctx.beginPath(); ctx.moveTo(-11, -4); ctx.lineTo(9, -4); ctx.lineTo(7, 12); ctx.lineTo(-9, 12); ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(12, 3, 5, -1.2, 1.2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-5, -12); ctx.quadraticCurveTo(-2, -8, -5, -6); ctx.moveTo(3, -12); ctx.quadraticCurveTo(6, -8, 3, -6); ctx.stroke();
   }
   ctx.restore();
 }
 
-/** One card face. `playable` dims the card when energy is short. */
+/** One card face: rarity frame + gem pips, type-tinted art, upgrade badge. */
 export function drawCard(ctx, card, rect, opts = {}) {
   const def = cardDef(card);
   const { x, y, w, h } = rect;
   const scale = w / CARD_W;
   const typeColour = def.type === TYPE.ATTACK ? PALETTE.attack : def.type === TYPE.SKILL ? PALETTE.skill : PALETTE.power;
+  const rar = RARITY[def.rarity] || RARITY.common;
+  const rare = def.rarity === 'rare';
   ctx.save();
-  if (opts.dim) ctx.globalAlpha = 0.55;
+  if (opts.dim) ctx.globalAlpha = 0.5;
+  // playable / rare glow behind the frame
+  if (!opts.dim && (opts.playable || rare)) {
+    ctx.save();
+    ctx.shadowColor = rare ? 'rgba(242,201,76,0.85)' : typeColour;
+    ctx.shadowBlur = rare ? 22 * scale : 13 * scale;
+    ctx.fillStyle = 'rgba(0,0,0,0.01)';
+    rr(ctx, x, y, w, h, 12 * scale); ctx.fill();
+    ctx.restore();
+  }
   // body
   const body = ctx.createLinearGradient(x, y, x, y + h);
-  body.addColorStop(0, '#2a3260'); body.addColorStop(1, '#171d3d');
+  body.addColorStop(0, rare ? '#33355e' : '#2a3260'); body.addColorStop(1, '#141a38');
   ctx.fillStyle = body;
-  ctx.strokeStyle = opts.selected ? PALETTE.gold : typeColour;
-  ctx.lineWidth = opts.selected ? 4 : 2.5;
+  ctx.strokeStyle = opts.selected ? PALETTE.gold : rar.colour;
+  ctx.lineWidth = (opts.selected ? 4.5 : rare ? 3.6 : 2.6) * scale;
   rr(ctx, x, y, w, h, 12 * scale); ctx.fill(); ctx.stroke();
-  // art panel
+  // inner type stripe
+  ctx.strokeStyle = typeColour;
+  ctx.lineWidth = 1.6 * scale;
+  rr(ctx, x + 4.5 * scale, y + 4.5 * scale, w - 9 * scale, h - 9 * scale, 9 * scale); ctx.stroke();
+  // art panel, tinted by type with a rarity glow disc behind the icon
   const art = ctx.createLinearGradient(x, y, x, y + h * 0.44);
-  art.addColorStop(0, '#3d4a86'); art.addColorStop(1, '#232a52');
+  art.addColorStop(0, def.type === TYPE.ATTACK ? '#5a3a5e' : def.type === TYPE.SKILL ? '#2e4a7a' : '#4a3570');
+  art.addColorStop(1, '#1d2447');
   ctx.fillStyle = art;
-  rr(ctx, x + 8 * scale, y + 26 * scale, w - 16 * scale, h * 0.36, 8 * scale); ctx.fill();
-  drawIcon(ctx, def.icon, x + w / 2, y + 26 * scale + h * 0.18, 1.7 * scale, '#eaf2ff');
+  rr(ctx, x + 8 * scale, y + 27 * scale, w - 16 * scale, h * 0.355, 8 * scale); ctx.fill();
+  const disc = ctx.createRadialGradient(x + w / 2, y + 27 * scale + h * 0.177, 2, x + w / 2, y + 27 * scale + h * 0.177, 34 * scale);
+  disc.addColorStop(0, rare ? 'rgba(242,201,76,0.4)' : 'rgba(234,242,255,0.18)');
+  disc.addColorStop(1, 'rgba(234,242,255,0)');
+  ctx.fillStyle = disc;
+  ctx.fillRect(x + 8 * scale, y + 27 * scale, w - 16 * scale, h * 0.355);
+  drawIcon(ctx, def.icon, x + w / 2, y + 27 * scale + h * 0.177, 1.85 * scale, '#eaf2ff');
   // name
-  text(ctx, def.name + (card.up ? ' +' : ''), x + w / 2, y + 15 * scale, 15 * scale, PALETTE.text);
-  // cost gem
-  ctx.fillStyle = PALETTE.energy;
+  text(ctx, def.name, x + w / 2, y + 15 * scale, 15 * scale, PALETTE.text);
+  // cost gem (red when the climber cannot afford it)
+  ctx.fillStyle = opts.dim ? '#8a4a44' : PALETTE.energy;
   ctx.beginPath(); ctx.arc(x + 17 * scale, y + 17 * scale, 13 * scale, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = PALETTE.goldDeep; ctx.lineWidth = 2; ctx.stroke();
-  text(ctx, String(def.cost), x + 17 * scale, y + 18 * scale, 15 * scale, '#4a3200');
-  // type line
-  text(ctx, def.type.toUpperCase(), x + w / 2, y + h * 0.47, 11 * scale, typeColour);
+  ctx.strokeStyle = opts.dim ? '#5e2f2b' : PALETTE.goldDeep; ctx.lineWidth = 2; ctx.stroke();
+  text(ctx, String(def.cost), x + 17 * scale, y + 18 * scale, 15 * scale, opts.dim ? '#ffd9d2' : '#4a3200');
+  // upgrade badge
+  if (card.up) {
+    ctx.fillStyle = PALETTE.gold;
+    ctx.beginPath(); ctx.arc(x + w - 17 * scale, y + 17 * scale, 11 * scale, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = PALETTE.goldDeep; ctx.lineWidth = 2; ctx.stroke();
+    text(ctx, '+', x + w - 17 * scale, y + 18 * scale, 16 * scale, '#4a3200');
+  }
+  // type + rarity line with gem pips
+  text(ctx, `${def.type.toUpperCase()} · ${rar.label.toUpperCase()}`, x + w / 2, y + h * 0.475, 10.5 * scale, typeColour);
+  for (let i = 0; i < rar.pips; i += 1) {
+    const px = x + w / 2 + (i - (rar.pips - 1) / 2) * 13 * scale;
+    ctx.fillStyle = rar.colour;
+    ctx.save();
+    ctx.translate(px, y + h * 0.525);
+    ctx.rotate(Math.PI / 4);
+    const s = 3.6 * scale;
+    ctx.fillRect(-s, -s, s * 2, s * 2);
+    ctx.restore();
+  }
   // rules text
-  wrapText(ctx, def.text, x + w / 2, y + h * 0.56, w - 18 * scale, 17 * scale, 13.5 * scale, PALETTE.text);
+  wrapText(ctx, def.text, x + w / 2, y + h * 0.585, w - 18 * scale, 17 * scale, 13.5 * scale, PALETTE.text);
   if (def.exhaust) text(ctx, 'Exhaust', x + w / 2, y + h - 12 * scale, 11 * scale, PALETTE.muted);
   ctx.restore();
 }
@@ -615,7 +722,7 @@ function drawBattle(ctx, run, ui) {
   });
   ctx.globalAlpha = 1;
   // combatants
-  drawClimber(ctx, PLAYER_POS.x, PLAYER_POS.y, run.time, b.shake);
+  drawClimber(ctx, PLAYER_POS.x, PLAYER_POS.y, run.time, b.shake, b.playerLunge || 0);
   for (const enemy of b.enemies) if (enemy.hp > 0) drawEnemy(ctx, run, enemy, run.time);
   // player status under the climber
   const px = PLAYER_POS.x;
@@ -638,18 +745,39 @@ function drawBattle(ctx, run, ui) {
     rr(ctx, cx - 34, py + 24, 68, 20, 10); ctx.fill();
     text(ctx, label, cx, py + 35, 11, colour);
   });
-  // energy orbs
+  // energy orbs: big, glowing, impossible to miss
   for (let i = 0; i < PLAYER.energy; i += 1) {
-    const ex = 150 + i * 44;
-    const ey = H - 150;
-    ctx.fillStyle = i < b.energy ? PALETTE.energy : 'rgba(120,130,170,0.35)';
-    ctx.beginPath(); ctx.arc(ex, ey, 17, 0, Math.PI * 2); ctx.fill();
-    if (i < b.energy) {
-      ctx.strokeStyle = PALETTE.goldDeep; ctx.lineWidth = 2; ctx.stroke();
-      drawIcon(ctx, 'bolt', ex, ey, 0.75, '#4a3200');
+    const ex = 148 + i * 52;
+    const ey = H - 146;
+    const lit = i < b.energy;
+    if (lit) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(255,209,102,0.9)';
+      ctx.shadowBlur = 16 + Math.sin(run.time * 4 + i) * 4;
+      ctx.fillStyle = PALETTE.energy;
+      ctx.beginPath(); ctx.arc(ex, ey, 21, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = PALETTE.goldDeep; ctx.lineWidth = 2.5; ctx.stroke();
+      drawIcon(ctx, 'bolt', ex, ey, 0.9, '#4a3200');
+    } else {
+      ctx.fillStyle = 'rgba(90,100,140,0.3)';
+      ctx.beginPath(); ctx.arc(ex, ey, 21, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(167,177,216,0.5)'; ctx.lineWidth = 2; ctx.stroke();
     }
   }
-  text(ctx, `Energy ${b.energy} / ${PLAYER.energy}`, 196, H - 182, 14, PALETTE.energy);
+  text(ctx, `ENERGY ${b.energy} / ${PLAYER.energy}`, 200, H - 184, 16, PALETTE.energy);
+  // incoming-damage warning pill above the hand
+  if (threat > 0) {
+    const danger = threat > b.block;
+    const label = danger ? `⚠ INCOMING ${threat} — Block ${b.block}` : `Incoming ${threat} · Block ${b.block} covers it`;
+    ctx.font = `700 15px ${FONT}`;
+    const pw = ctx.measureText(label).width + 36;
+    ctx.fillStyle = danger ? 'rgba(120,32,28,0.92)' : 'rgba(20,60,44,0.9)';
+    ctx.strokeStyle = danger ? PALETTE.hp : PALETTE.good;
+    ctx.lineWidth = 2;
+    rr(ctx, 640 - pw / 2, 452, pw, 34, 17); ctx.fill(); ctx.stroke();
+    text(ctx, label, 640, 470, 15, danger ? '#ffd9d2' : '#c9f5dd');
+  }
   // draw + discard piles
   drawPile(ctx, DECK_RECT, b.drawPile.length, 'Draw');
   drawPile(ctx, DISCARD_RECT, b.discard.length, 'Discard');
@@ -658,11 +786,11 @@ function drawBattle(ctx, run, ui) {
   rects.forEach((rect, i) => {
     const card = b.hand[i];
     const def = cardDef(card);
-    drawCard(ctx, card, rect, { dim: def.cost > b.energy, selected: b.selected === i });
+    drawCard(ctx, card, rect, { dim: def.cost > b.energy, playable: def.cost <= b.energy, selected: b.selected === i });
     text(ctx, String(i + 1), rect.x + rect.w - 14, rect.y + 16, 12, PALETTE.muted);
   });
   if (b.selected >= 0 && b.enemies.filter((e) => e.hp > 0).length > 1) {
-    text(ctx, 'Click a spirit to strike it', 640, 470, 16, PALETTE.gold);
+    text(ctx, 'Click a spirit to strike it', 640, 428, 16, PALETTE.gold);
   }
   // end turn
   ctx.fillStyle = ui.hoverEnd ? '#3d4a86' : '#2a3260';
@@ -672,12 +800,22 @@ function drawBattle(ctx, run, ui) {
   text(ctx, 'END TURN', END_TURN_RECT.x + END_TURN_RECT.w / 2, END_TURN_RECT.y + 24, 18, PALETTE.text);
   text(ctx, '(E)', END_TURN_RECT.x + END_TURN_RECT.w / 2, END_TURN_RECT.y + 44, 12, PALETTE.muted);
   if (ui.showDeck) drawDeckView(ctx, run);
-  // floaters
+  // floaters: big outlined numbers that pop, then drift up and fade
   for (const f of b.floaters) {
     const age = run.time - f.born;
-    if (age > 1.2) continue;
-    ctx.globalAlpha = 1 - age / 1.2;
-    text(ctx, f.text, f.x, f.y - age * 46, 24, f.colour);
+    if (age > 1.25) continue;
+    const pop = age < 0.16 ? 0.6 + (age / 0.16) * 0.55 : 1.15 - Math.min(0.15, (age - 0.16) * 0.2);
+    const size = (f.size || 30) * pop;
+    ctx.globalAlpha = age > 0.85 ? 1 - (age - 0.85) / 0.4 : 1;
+    ctx.font = `800 ${size}px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = Math.max(3, size / 7);
+    ctx.strokeStyle = 'rgba(10,13,30,0.9)';
+    const fy = f.y - age * 52;
+    ctx.strokeText(f.text, f.x, fy);
+    ctx.fillStyle = f.colour;
+    ctx.fillText(f.text, f.x, fy);
     ctx.globalAlpha = 1;
   }
   drawMessage(ctx, run);
@@ -710,12 +848,21 @@ function drawDeckView(ctx, run) {
 }
 
 function drawPile(ctx, rect, count, label) {
-  ctx.fillStyle = '#232a52';
-  ctx.strokeStyle = PALETTE.panelEdge;
-  ctx.lineWidth = 2;
+  // stacked card-back look: two offset backs under the face
+  for (let i = 2; i >= 1; i -= 1) {
+    ctx.fillStyle = '#1b2145';
+    ctx.strokeStyle = 'rgba(74,90,150,0.6)';
+    ctx.lineWidth = 1.5;
+    rr(ctx, rect.x + i * 3, rect.y - i * 3, rect.w, rect.h, 10); ctx.fill(); ctx.stroke();
+  }
+  const face = ctx.createLinearGradient(rect.x, rect.y, rect.x, rect.y + rect.h);
+  face.addColorStop(0, '#2e3868'); face.addColorStop(1, '#1d2447');
+  ctx.fillStyle = face;
+  ctx.strokeStyle = count > 0 ? PALETTE.gold : PALETTE.panelEdge;
+  ctx.lineWidth = 2.5;
   rr(ctx, rect.x, rect.y, rect.w, rect.h, 10); ctx.fill(); ctx.stroke();
-  drawIcon(ctx, 'peaks', rect.x + rect.w / 2, rect.y + 34, 1.1, PALETTE.muted);
-  text(ctx, String(count), rect.x + rect.w / 2, rect.y + 66, 20, PALETTE.text);
+  drawIcon(ctx, 'peaks', rect.x + rect.w / 2, rect.y + 32, 1.15, PALETTE.gold);
+  text(ctx, String(count), rect.x + rect.w / 2, rect.y + 64, 24, PALETTE.text);
   text(ctx, label, rect.x + rect.w / 2, rect.y + 88, 12, PALETTE.muted);
 }
 
@@ -773,8 +920,17 @@ function drawMap(ctx, run, ui) {
   text(ctx, `HP ${run.hp} / ${run.maxHp}    Deck ${run.deck.length}    Score ${score(run)}`, 36, 40, 16, PALETTE.text, 'left');
   text(ctx, 'Choose your path up the mountain', 560, 44, 24, PALETTE.text, 'center', '700', TITLE_FONT);
   const reach = new Set(reachable(run).map((n) => n.id));
-  // edges
-  ctx.lineWidth = 3;
+  // altitude labels down the left edge
+  for (let r = 0; r < run.map.length; r += 1) {
+    const y = 628 - r * 74;
+    text(ctx, `ALT ${r + 1}`, 64, y, 12, r === run.map.length - 1 ? PALETTE.bad : PALETTE.muted);
+    ctx.strokeStyle = 'rgba(167,177,216,0.16)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 7]);
+    ctx.beginPath(); ctx.moveTo(104, y); ctx.lineTo(1000, y); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  // edges: the road already climbed glows gold, live choices shine
   for (const row of run.map) {
     for (const node of row) {
       const from = nodePos(run, node);
@@ -782,7 +938,9 @@ function drawMap(ctx, run, ui) {
         const target = nodeById(run, edgeId);
         const to = nodePos(run, target);
         const live = run.at === node.id || (!run.at && node.row === 0);
-        ctx.strokeStyle = live && reach.has(edgeId) ? 'rgba(242,201,76,0.85)' : 'rgba(167,177,216,0.35)';
+        const climbed = node.visited && (target.visited || run.at === target.id);
+        ctx.lineWidth = climbed ? 5 : live && reach.has(edgeId) ? 4 : 3;
+        ctx.strokeStyle = climbed ? 'rgba(242,201,76,0.95)' : live && reach.has(edgeId) ? 'rgba(242,201,76,0.85)' : 'rgba(167,177,216,0.32)';
         ctx.beginPath();
         ctx.moveTo(from.x, from.y - 20);
         ctx.quadraticCurveTo((from.x + to.x) / 2, (from.y + to.y) / 2, to.x, to.y + 20);
@@ -790,38 +948,66 @@ function drawMap(ctx, run, ui) {
       }
     }
   }
-  // nodes
+  // nodes: each ledge type wears its own colour
+  const nodeFill = {
+    [NODE.BATTLE]: '#5e3350', [NODE.ELITE]: '#4a3570', [NODE.REST]: '#2e5a44',
+    [NODE.SHRINE]: '#5e4a24', [NODE.BOSS]: '#6e2430',
+  };
+  const nodeEdge = {
+    [NODE.BATTLE]: '#ff9d8a', [NODE.ELITE]: '#c9a2ff', [NODE.REST]: '#6fe3a5',
+    [NODE.SHRINE]: PALETTE.gold, [NODE.BOSS]: PALETTE.hp,
+  };
+  const nodeName = {
+    [NODE.BATTLE]: 'Battle', [NODE.ELITE]: 'ELITE', [NODE.REST]: 'Camp',
+    [NODE.SHRINE]: 'Shrine', [NODE.BOSS]: 'BOSS',
+  };
   for (const row of run.map) {
     for (const node of row) {
       const { x, y } = nodePos(run, node);
       const isReach = reach.has(node.id);
       const isHere = run.at === node.id;
-      const r = node.type === NODE.BOSS ? 30 : 23;
+      const r = node.type === NODE.BOSS ? 37 : node.type === NODE.ELITE ? 26 : 23;
+      if (node.type === NODE.BOSS) {
+        ctx.strokeStyle = `rgba(229,83,75,${0.5 + Math.sin(run.time * 3) * 0.25})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(x, y, r + 9 + Math.sin(run.time * 3) * 3, 0, Math.PI * 2); ctx.stroke();
+      }
       if (isReach) {
         ctx.fillStyle = `rgba(242,201,76,${0.22 + Math.sin(run.time * 3) * 0.08})`;
         ctx.beginPath(); ctx.arc(x, y, r + 9, 0, Math.PI * 2); ctx.fill();
       }
-      ctx.fillStyle = node.visited ? '#39406e' : isReach ? '#3d4a86' : '#232a52';
-      ctx.strokeStyle = isHere ? PALETTE.good : isReach ? PALETTE.gold : PALETTE.panelEdge;
-      ctx.lineWidth = isReach || isHere ? 3 : 2;
+      ctx.fillStyle = node.visited ? '#39406e' : nodeFill[node.type];
+      ctx.strokeStyle = isHere ? PALETTE.good : isReach ? PALETTE.gold : nodeEdge[node.type];
+      ctx.lineWidth = isReach || isHere ? 3.5 : 2.5;
       ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      nodeIcon(ctx, node.type, x, y, node.visited ? PALETTE.muted : PALETTE.text);
+      nodeIcon(ctx, node.type, x, y, node.visited ? PALETTE.muted : '#ffffff');
+      if (node.visited && !isHere) {
+        ctx.strokeStyle = PALETTE.good; ctx.lineWidth = 3; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(x + r - 6, y - r + 2); ctx.lineTo(x + r + 1, y - r + 9); ctx.lineTo(x + r + 10, y - r - 4); ctx.stroke();
+      }
       if (isHere) text(ctx, 'YOU', x, y - r - 14, 13, PALETTE.good);
-      if (node.type === NODE.BOSS) text(ctx, 'THE TEMPEST MAW', x, y + r + 16, 14, PALETTE.bad);
+      if (isReach) {
+        ctx.font = `700 12px ${FONT}`;
+        const lw = ctx.measureText(nodeName[node.type]).width + 16;
+        ctx.fillStyle = 'rgba(13,17,38,0.9)';
+        rr(ctx, x - lw / 2, y - r - 26, lw, 20, 10); ctx.fill();
+        text(ctx, nodeName[node.type], x, y - r - 15, 12, nodeEdge[node.type]);
+      }
+      if (node.type === NODE.BOSS) text(ctx, 'THE TEMPEST MAW', x, y + r + 18, 15, PALETTE.bad);
     }
   }
   // legend
   panel(ctx, 1006, 150, 252, 252);
   text(ctx, 'The path ahead', 1132, 178, 17, PALETTE.text);
   const legend = [
-    [NODE.BATTLE, 'Storm spirit'],
-    [NODE.ELITE, 'Elite — rare reward'],
-    [NODE.REST, 'Camp — heal or upgrade'],
-    [NODE.SHRINE, 'Frozen shrine'],
-    [NODE.BOSS, 'Summit boss'],
+    [NODE.BATTLE, 'Storm spirit', '#ff9d8a'],
+    [NODE.ELITE, 'Elite — rare reward', '#c9a2ff'],
+    [NODE.REST, 'Camp — heal or upgrade', '#6fe3a5'],
+    [NODE.SHRINE, 'Frozen shrine', PALETTE.gold],
+    [NODE.BOSS, 'Summit boss', PALETTE.hp],
   ];
-  legend.forEach(([type, label], i) => {
-    nodeIcon(ctx, type, 1040, 216 + i * 36, PALETTE.text);
+  legend.forEach(([type, label, colour], i) => {
+    nodeIcon(ctx, type, 1040, 216 + i * 36, colour);
     text(ctx, label, 1064, 216 + i * 36, 14, PALETTE.muted, 'left', '500');
   });
   text(ctx, 'Click a golden ledge', 1132, 382, 13, PALETTE.gold);
@@ -917,11 +1103,11 @@ function drawShrine(ctx, run, ui) {
 
 function drawTitle(ctx, run, ui) {
   drawBackdrop(ctx, run);
-  drawMaw(ctx, 950, 486, run.time);
-  drawClimber(ctx, 300, 486, run.time, 0);
-  text(ctx, 'STORMPEAK', 640, 120, 84, PALETTE.text, 'center', '700', TITLE_FONT);
-  text(ctx, 'Deck of the Last Climber', 640, 176, 28, PALETTE.gold, 'center', '600', TITLE_FONT);
-  panel(ctx, 390, 226, 500, 196);
+  drawMaw(ctx, 1010, 486, run.time);
+  drawClimber(ctx, 250, 486, run.time, 0);
+  text(ctx, 'STORMPEAK', 640, 104, 84, PALETTE.text, 'center', '700', TITLE_FONT);
+  text(ctx, 'Deck of the Last Climber', 640, 158, 28, PALETTE.gold, 'center', '600', TITLE_FONT);
+  panel(ctx, 390, 196, 500, 168);
   const lines = [
     'Climb eight ledges to the summit. Build your deck',
     'from the cards the mountain offers, read each spirit\'s',
@@ -929,18 +1115,74 @@ function drawTitle(ctx, run, ui) {
     '',
     'Click a card to play it · click a spirit to target it',
     'Keys 1-8 play cards · E ends your turn',
-    'Block fades each turn — guard when the sky threatens.',
   ];
-  lines.forEach((line, i) => text(ctx, line, 640, 262 + i * 24, 15.5, i < 3 ? PALETTE.text : PALETTE.muted, 'center', '500'));
+  lines.forEach((line, i) => text(ctx, line, 640, 228 + i * 23, 15.5, i < 3 ? PALETTE.text : PALETTE.muted, 'center', '500'));
+  // a fan of real cards: the deck is the game
+  const fan = [
+    { id: 'icewall', up: false },
+    { id: 'finalpush', up: true },
+    { id: 'aurora', up: false },
+  ];
+  fan.forEach((card, i) => {
+    ctx.save();
+    ctx.translate(640 + (i - 1) * 132, 512);
+    ctx.rotate((i - 1) * 0.13);
+    drawCard(ctx, card, { x: -74, y: -104, w: 148, h: 208 }, { playable: true });
+    ctx.restore();
+  });
+  text(ctx, '22 cards · 8 ledges · 1 summit boss', 640, 648, 15, PALETTE.muted);
   const pulse = 0.6 + Math.sin(run.time * 3) * 0.4;
   ctx.globalAlpha = pulse;
-  text(ctx, 'Click or press Enter to climb', 640, 500, 24, PALETTE.gold);
+  text(ctx, 'Click or press Enter to climb', 640, 682, 22, PALETTE.gold);
   ctx.globalAlpha = 1;
-  if (ui.best > 0) text(ctx, `Best score: ${ui.best}`, 640, 548, 16, PALETTE.muted);
+  if (ui.best > 0) text(ctx, `Best score: ${ui.best}`, 640, 384, 16, PALETTE.muted);
+}
+
+/** Confetti raining over the summit, deterministic in time. */
+function drawConfetti(ctx, time) {
+  const colours = ['#f2c94c', '#e5534b', '#2ee6c8', '#7fd4ff', '#b07fe8', '#ffffff'];
+  for (let i = 0; i < 130; i += 1) {
+    const speed = 60 + hash01(i * 7) * 90;
+    const x = hash01(i * 13) * W + Math.sin(time * 2 + i) * 14;
+    const y = (hash01(i * 17) * H + time * speed) % (H + 24) - 12;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(time * (1 + hash01(i * 19) * 2) + i);
+    ctx.globalAlpha = 0.75;
+    ctx.fillStyle = colours[i % colours.length];
+    ctx.fillRect(-4, -2.5, 8, 5);
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawStar(ctx, x, y, r, filled) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.beginPath();
+  for (let i = 0; i < 10; i += 1) {
+    const rad = i % 2 === 0 ? r : r * 0.45;
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+  }
+  ctx.closePath();
+  if (filled) {
+    ctx.shadowColor = 'rgba(242,201,76,0.9)';
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = PALETTE.gold;
+    ctx.fill();
+  } else {
+    ctx.strokeStyle = 'rgba(167,177,216,0.6)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function drawEnd(ctx, run, ui, won) {
   drawBackdrop(ctx, run, won);
+  if (won) drawConfetti(ctx, run.time);
   if (won) {
     // summit flag, planted left of the score panel
     ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 5;
@@ -957,7 +1199,12 @@ function drawEnd(ctx, run, ui, won) {
     text(ctx, 'THE MOUNTAIN WINS', 640, 110, 50, PALETTE.bad, 'center', '700', TITLE_FONT);
     text(ctx, `The storm took you at altitude ${run.stats.floors} of 8.`, 640, 158, 18, PALETTE.muted);
   }
-  panel(ctx, 440, 200, 400, 210);
+  if (won) {
+    // star rating: a healthy, swift summit earns all three
+    const stars = run.hp >= run.maxHp * 0.5 ? 3 : run.hp >= run.maxHp * 0.25 ? 2 : 1;
+    for (let i = 0; i < 3; i += 1) drawStar(ctx, 640 + (i - 1) * 54, 188, i === 1 ? 26 : 21, i < stars);
+  }
+  panel(ctx, 440, 218, 400, 196);
   const rows = [
     ['Spirits slain', run.stats.kills],
     ['Elites felled', run.stats.elites],
@@ -968,13 +1215,36 @@ function drawEnd(ctx, run, ui, won) {
   ];
   rows.forEach(([label, value], i) => {
     const last = i === rows.length - 1;
-    text(ctx, label, 480, 238 + i * 30, last ? 20 : 16, last ? PALETTE.gold : PALETTE.muted, 'left');
-    text(ctx, String(value), 800, 238 + i * 30, last ? 24 : 16, last ? PALETTE.gold : PALETTE.text, 'right');
+    text(ctx, label, 480, 252 + i * 28, last ? 20 : 16, last ? PALETTE.gold : PALETTE.muted, 'left');
+    text(ctx, String(value), 800, 252 + i * 28, last ? 24 : 16, last ? PALETTE.gold : PALETTE.text, 'right');
   });
-  // final deck
-  text(ctx, 'Your deck:', 640, 448, 15, PALETTE.muted);
-  const names = run.deck.map((c) => cardDef(c).name + (c.up ? '+' : ''));
-  wrapText(ctx, names.join(' · '), 640, 478, 900, 22, 14, PALETTE.text);
+  // final deck as rarity-coloured chips, grouped with counts
+  text(ctx, 'Your deck:', 640, 446, 15, PALETTE.muted);
+  const groups = new Map();
+  for (const card of run.deck) {
+    const key = card.id + (card.up ? '+' : '');
+    groups.set(key, (groups.get(key) || 0) + 1);
+  }
+  const chips = [...groups.entries()].map(([key, count]) => {
+    const up = key.endsWith('+');
+    const def = cardDef({ id: up ? key.slice(0, -1) : key, up });
+    return { label: `${def.name}${up ? ' +' : ''}${count > 1 ? ` ×${count}` : ''}`, colour: (RARITY[def.rarity] || RARITY.common).colour };
+  });
+  ctx.font = `600 13px ${FONT}`;
+  const widths = chips.map((c) => ctx.measureText(c.label).width + 22);
+  const totalW = widths.reduce((a, b) => a + b, 0) + (chips.length - 1) * 8;
+  let chipX = 640 - Math.min(totalW, 1060) / 2;
+  let chipY = 466;
+  chips.forEach((chip, i) => {
+    const cw = widths[i];
+    if (chipX + cw > 1180) { chipX = 640 - Math.min(totalW, 1060) / 2; chipY += 34; }
+    ctx.fillStyle = 'rgba(16,20,42,0.88)';
+    ctx.strokeStyle = chip.colour;
+    ctx.lineWidth = 2;
+    rr(ctx, chipX, chipY, cw, 26, 13); ctx.fill(); ctx.stroke();
+    text(ctx, chip.label, chipX + cw / 2, chipY + 14, 13, PALETTE.text);
+    chipX += cw + 8;
+  });
   const pulse = 0.6 + Math.sin(run.time * 3) * 0.4;
   ctx.globalAlpha = pulse;
   text(ctx, 'Click or press Enter to climb again', 640, 580, 20, PALETTE.gold);
@@ -1009,9 +1279,11 @@ export function tickCosmetics(run, dt) {
   const b = run.battle;
   if (!b) return;
   b.shake = Math.max(0, b.shake - dt * 2.4);
+  b.playerLunge = Math.max(0, (b.playerLunge || 0) - dt * 2.6);
   for (const enemy of b.enemies) {
     enemy.flash = Math.max(0, enemy.flash - dt * 3);
     enemy.lunge = Math.max(0, enemy.lunge - dt * 2.2);
+    enemy.slash = Math.max(0, (enemy.slash || 0) - dt * 2.8);
   }
   b.floaters = b.floaters.filter((f) => run.time - f.born < 1.3);
 }

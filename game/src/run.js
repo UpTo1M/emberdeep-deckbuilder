@@ -134,6 +134,7 @@ function startBattle(run, kinds, boss, elite = false) {
     elite,
     floaters: [],
     shake: 0,
+    playerLunge: 0,
     over: false,
   };
   run.screen = SCREEN.BATTLE;
@@ -164,8 +165,8 @@ function drawCards(run, count) {
   }
 }
 
-function floater(run, x, y, text, colour) {
-  run.battle.floaters.push({ x, y, text, colour, born: run.time });
+function floater(run, x, y, text, colour, size = 30) {
+  run.battle.floaters.push({ x, y, text, colour, born: run.time, size });
 }
 
 /** Damage through block; returns the HP actually lost. */
@@ -177,6 +178,7 @@ function dealDamage(run, enemy, raw) {
   const lost = dmg - blocked;
   enemy.hp -= lost;
   enemy.flash = 1;
+  enemy.slash = 1;
   return lost;
 }
 
@@ -205,6 +207,7 @@ export function playCard(run, index) {
   else b.discard.push(card);
 
   const targets = def.all ? b.enemies.filter((e) => e.hp > 0) : [livingTarget(run)];
+  if (def.dmg) b.playerLunge = 1;
   if (def.dmg) {
     for (const enemy of targets) {
       if (!enemy) continue;
@@ -213,7 +216,7 @@ export function playCard(run, index) {
         let dmg = def.dmg + b.str;
         if (b.weak > 0) dmg = Math.floor(dmg * 0.75);
         const lost = dealDamage(run, enemy, dmg);
-        floater(run, enemyX(run, enemy), 300, `-${lost}`, '#ffd166');
+        floater(run, enemyX(run, enemy), 348, `-${lost}`, lost >= 12 ? '#ff7a6b' : '#ffd166', lost >= 12 ? 44 : 36);
       }
       if (def.vuln) enemy.vuln += def.vuln;
       if (def.weak) enemy.weak += def.weak;

@@ -84,9 +84,11 @@ export function stageShot(name, seed) {
       const target = b.enemies.find((e) => e.hp > 0);
       if (target) {
         target.flash = 0.4;
+        target.slash = 0.75;
+        b.playerLunge = 0.65;
         const dealt = hpBefore - hpAfter;
         if (dealt > 0) {
-          b.floaters.push({ x: enemyPos(run, target).x, y: 402, text: `-${dealt}`, colour: '#ffd166', born: run.time - 0.3 });
+          b.floaters.push({ x: enemyPos(run, target).x, y: 372, text: `-${dealt}`, colour: dealt >= 12 ? '#ff7a6b' : '#ffd166', born: run.time - 0.3, size: 42 });
         }
       }
       return run;
